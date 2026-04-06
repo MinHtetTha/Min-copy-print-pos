@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="my">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Min Copy & Print - Pro POS System</title>
+    
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/2.16.105/pdf.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+    
+    <style>
+        :root { --primary-orange: #FF9800; --dark-orange: #F57C00; }
+        body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; margin: 0; background-color: #f9f9f9; padding-bottom: 50px; }
+        .header { background-color: var(--primary-orange); color: white; padding: 20px; text-align: center; font-size: 24px; font-weight: bold; box-shadow: 0 2px 5px rgba(0,0,0,0.1); }
+        .container { max-width: 500px; margin: 20px auto; background: white; padding: 20px; border-radius: 15px; box-shadow: 0 4px 15px rgba(0,0,0,0.05); }
+        
+        .input-group { margin-bottom: 15px; }
+        label { display: block; margin-bottom: 5px; font-weight: 600; color: #333; }
+        input, select { width: 100%; padding: 12px; border: 1px solid #ddd; border-radius: 8px; box-sizing: border-box; font-size: 16px; }
+        
+        .price-card { background: #fff3e0; border-left: 5px solid var(--primary-orange); padding: 15px; border-radius: 8px; margin: 15px 0; text-align: center; }
+        .price-text { font-size: 20px; color: var(--dark-orange); font-weight: bold; }
+        
+        button { width: 100%; padding: 15px; background-color: var(--primary-orange); color: white; border: none; border-radius: 8px; font-size: 18px; font-weight: bold; cursor: pointer; transition: 0.3s; }
+        button:hover { background-color: var(--dark-orange); }
+        
+        #qrcode { margin-top: 20px; display: flex; justify-content: center; padding: 10px; background: white; }
+        .status-badge { display: inline-block; padding: 5px 10px; border-radius: 20px; font-size: 12px; color: white; margin-top: 5px; }
+        .pending { background: #757575; }
+    </style>
+</head>
+<body>
+
+<div class="header">Min Copy & Print - POS</div>
+
+<div class="container">
+    <div class="input-group">
+        <label>ဝယ်ယူသူအမည်</label>
+        <input type="text" id="custName" placeholder="Customer Name">
+    </div>
+
+    <div class="input-group">
+        <label>PDF ဖိုင်တင်ပါ (Auto စာမျက်နှာတွက်ရန်)</label>
+        <input type="file" id="pdfInput" accept="application/pdf">
+    </div>
+
+    <div style="display: flex; gap: 10px;">
+        <div class="input-group" style="flex: 1;">
+            <label>စာမျက်နှာ</label>
+            <input type="number" id="pageCount" value="0" oninput="calculateTotal()">
+        </div>
+        <div class="input-group" style="flex: 1;">
+            <label>စောင်ရေ</label>
+            <input type="number" id="copyCount" value="1" oninput="calculateTotal()">
+        </div>
+    </div>
+
+    <div class="price-card">
+        <div id="rateText">နှုန်းထား: 100 ကျပ် / ရွက်</div>
+        <div class="price-text" id="totalDisplay">စုစုပေါင်း: 0 ကျပ်</div>
+    </div>
+
+    <div class="input-group">
+        <label>အလုပ်အခြေအနေ (Status)</label>
+        <select id="jobStatus">
+            <option value="Pending">Pending (စောင့်ဆိုင်းဆဲ)</option>
+            <option value="Printing">Printing (ထုတ်နေဆဲ)</option>
+            <option value="Completed">Completed (ပြီးစီး)</option>
+        </select>
+    </div>
+
+    <button onclick="processOrder()">စာရင်းသွင်းပြီး QR ထုတ်မည်</button>
+
+    <div id="qrcode"></div>
+    <p id="orderIdText" style="text-align:center; font-size:12px; color:#888;"></p>
+</div>
+
+<script>
+    // PDF Library Setup
+    const pdfjsLib = window['pdfjs-dist/build/pdf'];
+    pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/2.16.105/pdf.worker.min.js';
+
+    // ၁။ PDF ဖတ်ပြီး စာမျက်နှာတွက်ခြင်း
+    document.getElementById('pdfInput').addEventListener('change', async (e) => {
+        const file = e.target.files[0];
+        if (file) {
+            const reader = new FileReader();
+            reader.onload = async function() {
+                const typedarray = new Uint8Array(this.result);
+                const pdf = await pdfjsLib.getDocument(typedarray).promise;
+                document.getElementById('pageCount').value = pdf.numPages;
+                calculateTotal();
+            };
+            reader.readAsArrayBuffer(file);
+        }
+    });
+
+    // ၂။ ဈေးနှုန်းတွက်ချက်ခြင်း Logic
+    function calculateTotal() {
+        const pages = parseInt(document.getElementById('pageCount').value) || 0;
+        const copies = parseInt(document.getElementById('copyCount').value) || 0;
+        const totalSheets = pages * copies;
+        
+        let rate = 100; // Normal Price
+        if (totalSheets >= 100) rate = 70; // ၁၀၀ ကျော်ရင် ၇၀
+        else if (totalSheets >= 50) rate = 85; // ၅၀ ကျော်ရင် ၈၅
+
+        const totalAmount = totalSheets * rate;
+        
+        document.getElementById('rateText').innerText = `နှုန်းထား: ${rate} ကျပ် / ရွက်`;
+        document.getElementById('totalDisplay').innerText = `စုစုပေါင်း: ${totalAmount.toLocaleString()} ကျပ်`;
+        return { totalAmount, totalSheets };
+    }
+
+    // ၃။ QR Code ထုတ်ခြင်းနှင့် သိမ်းဆည်းခြင်း
+    function processOrder() {
+        const name = document.getElementById('custName').value || "Guest";
+        const status = document.getElementById('jobStatus').value;
+        const orderId = "MIN-" + Date.now().toString().slice(-6);
+        const calc = calculateTotal();
+
+        // QR ထုတ်မယ်
+        document.getElementById("qrcode").innerHTML = "";
+        new QRCode(document.getElementById("qrcode"), {
+            text: `Order: ${orderId}\nName: ${name}\nTotal: ${calc.totalAmount} Ks\nStatus: ${status}`,
+            width: 150,
+            height: 150
+        });
+
+        document.getElementById('orderIdText').innerText = "Order ID: " + orderId;
+
+        // Local Storage မှာ သိမ်းမယ် (Offline အတွက်)
+        const orderData = { orderId, name, status, amount: calc.totalAmount, date: new Date().toLocaleDateString() };
+        let orders = JSON.parse(localStorage.getItem('min_orders')) || [];
+        orders.push(orderData);
+        localStorage.setItem('min_orders', JSON.stringify(orders));
+
+        alert("အောင်မြင်စွာ စာရင်းသွင်းပြီးပါပြီ!");
+    }
+</script>
+
+</body>
+</html>
